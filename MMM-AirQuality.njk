@@ -1,4 +1,4 @@
-<div class="dimmed light small">
+<div class="dimmed light mediumsmall">
   {% if message %}
     {{ message|safe }}
   {% elif loaded %}
@@ -6,6 +6,8 @@
     {% if showLocation %}
       <div class="xsmall">{{ city }}</div>
     {% endif %}
+  {% elif error %}
+    <div class="xsmall">{{ error }}</div>
   {% else %}
     <div class="dimmed light small">
       {{ labelLoading|safe }}

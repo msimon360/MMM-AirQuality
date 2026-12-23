@@ -35,6 +35,7 @@ Module.register('MMM-AirQuality', {
     const self = this
     Log.info(`Starting module: ${this.name}`)
     self.loaded = false
+    self.errorMessage = ''
 
     if (this.config.token !== '' && this.config.location !== '') {
       setTimeout(function () {
@@ -47,20 +48,56 @@ Module.register('MMM-AirQuality', {
       }, this.config.updateInterval * 60 * 1000 + this.config.initialDelay * 1000)
     }
   },
+  numericAqi: function (value) {
+    if (typeof value === 'number' && Number.isFinite(value)) {
+      return value
+    }
+    if (typeof value === 'string' && value.trim() !== '' && value.trim() !== '-') {
+      const parsed = Number(value)
+      if (Number.isFinite(parsed)) {
+        return parsed
+      }
+    }
+    return null
+  },
+  aqiFromIaqi: function (iaqi) {
+    if (!iaqi || typeof iaqi !== 'object') {
+      return null
+    }
+    const keys = ['pm25', 'pm10', 'o3', 'no2', 'so2', 'co']
+    let best = null
+    for (let i = 0; i < keys.length; i++) {
+      const entry = iaqi[keys[i]]
+      const value = this.numericAqi(entry && typeof entry === 'object' ? entry.v : entry)
+      if (value != null && (best == null || value > best)) {
+        best = value
+      }
+    }
+    return best
+  },
   updateData: function (response) {
     this.loaded = true
-    this.data.city = response.data.city.name
-    this.data.value = response.data.aqi
-    this.data.impact = this.getImpact(response.data.aqi)
+    this.errorMessage = ''
+    const payload = (response && response.data) || {}
+    const city = payload.city
+    this.data.city = typeof city === 'string' ? city : ((city && city.name) || '')
+    const aqi = this.numericAqi(payload.aqi)
+    const value = aqi != null ? aqi : this.aqiFromIaqi(payload.iaqi)
+    this.data.value = value != null ? value : payload.aqi
+    this.data.impact = this.getImpact(this.data.value)
     this.data.color = this.colors[this.data.impact]
   },
   getImpact: function (index) {
-    if (index < 51) return 'GOOD'
-    if (index < 101) return 'MODERATE'
-    if (index < 151) return 'UNHEALTHY_FOR_SENSITIVE_GROUPS'
-    if (index < 201) return 'UNHEALTHY'
-    if (index < 301) return 'VERY_UNHEALTHY'
-    if (index > 300) return 'HAZARDOUS'
+    const value = Number(index)
+    if (!Number.isFinite(value)) {
+      return 'UNKNOWN'
+    }
+    if (value < 51) return 'GOOD'
+    if (value < 101) return 'MODERATE'
+    if (value < 151) return 'UNHEALTHY_FOR_SENSITIVE_GROUPS'
+    if (value < 201) return 'UNHEALTHY'
+    if (value < 301) return 'VERY_UNHEALTHY'
+    if (value > 300) return 'HAZARDOUS'
     return 'UNKNOWN'
   },
   // Override getHeader method.
@@ -103,6 +140,7 @@ Module.register('MMM-AirQuality', {
       showIndex: this.config.showIndex,
       labelLoading: this.translate('LOADING'),
       message,
+      error: this.errorMessage,
     }
   },
   getTranslations: function () {
@@ -124,11 +162,12 @@ Module.register('MMM-AirQuality', {
       case self.notifications.DATA_RESPONSE:
         if (payload.identifier === this.identifier) {
           if (payload.status === 'OK') {
-            console.log('Data %o', payload.payloadReturn)
             self.updateData(payload.payloadReturn)
             self.updateDom(this.animationSpeed)
           } else {
-            console.log('DATA FAILED ' + payload.message)
+            Log.error(`${this.name}: DATA FAILED ${payload.message}`)
+            self.errorMessage = payload.message || 'Air quality update failed'
+            self.updateDom(this.animationSpeed)
           }
         }
         break
