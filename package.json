@@ -19,9 +19,10 @@
     "author": "Christopher Fenner",
     "license": "MIT",
     "scripts": {
-        "validate": "npm run validate:js && npm run validate:md",
+        "validate": "npm run validate:js && npm run validate:md && npm test",
         "validate:js": "eslint *.js",
         "validate:md": "markdownlint *.md",
+        "test": "node --test test/*.test.js",
         "fix:js": "eslint **/*.js --fix"
     },
     "devDependencies": {
