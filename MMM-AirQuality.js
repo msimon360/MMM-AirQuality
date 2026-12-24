@@ -100,6 +100,29 @@ Module.register('MMM-AirQuality', {
     if (value > 300) return 'HAZARDOUS'
     return 'UNKNOWN'
   },
+  // Drop leading city tokens already present in the header
+  // (Dallas TX + Dallas Bexar Street → Dallas TX Bexar Street).
+  collapseDuplicateCity: function (header, city) {
+    const headerText = String(header || '').trim()
+    const cityText = String(city || '').trim()
+    if (!cityText) {
+      return headerText
+    }
+    if (!headerText) {
+      return cityText
+    }
+
+    const headerTokens = headerText.split(/\s+/).map(function (token) {
+      return token.toLowerCase()
+    })
+    const cityTokens = cityText.split(/\s+/)
+    let skip = 0
+    while (skip < cityTokens.length && headerTokens.includes(cityTokens[skip].toLowerCase())) {
+      skip += 1
+    }
+    const remainder = cityTokens.slice(skip).join(' ')
+    return remainder ? `${headerText} ${remainder}` : headerText
+  },
   // Override getHeader method.
   getHeader: function () {
     let header = ''
@@ -112,10 +135,7 @@ Module.register('MMM-AirQuality', {
     }
 
     if (this.loaded && this.config.appendLocationNameToHeader) {
-      if (header !== '') {
-        header += ' '
-      }
-      header += this.data.city
+      header = this.collapseDuplicateCity(header, this.data.city)
     }
     return header
   },
